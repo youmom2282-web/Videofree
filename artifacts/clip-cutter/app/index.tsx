@@ -13,12 +13,14 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
-import { Directory, File, Paths } from 'expo-file-system';
+import { Directory, File, Paths, UploadType } from 'expo-file-system';
+import type { UploadProgress, UploadResult } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
+  getCreateVideoSplitJobUrl,
+  getDownloadVideoSplitJobUrl,
   getGetVideoSplitJobQueryKey,
-  useCreateVideoSplitJob,
   useGetVideoSplitJob,
 } from '@workspace/api-client-react';
 import type { VideoSplitJob } from '@workspace/api-client-react';
@@ -31,6 +33,17 @@ const clipLengths = [
   { seconds: 120, label: '2 мин' },
   { seconds: 300, label: '5 мин' },
 ];
+type TransferProgress = {
+  sentBytes: number;
+  totalBytes: number;
+  percent: number;
+};
+
+const emptyProgress: TransferProgress = {
+  sentBytes: 0,
+  totalBytes: 0,
+  percent: 0,
+};
 
 function formatDuration(seconds: number): string {
   const wholeSeconds = Math.max(0, Math.floor(seconds));
@@ -50,6 +63,113 @@ function formatFileSize(bytes: number | null | undefined): string | null {
     return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} ГБ`;
   }
   return `${Math.max(1, Math.round(bytes / (1024 * 1024)))} МБ`;
+}
+
+function formatTransferBytes(bytes: number): string {
+  if (bytes < 1024) return `${Math.max(0, Math.round(bytes))} Б`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} КБ`;
+  if (bytes < 1024 * 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(1)} МБ`;
+  }
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} ГБ`;
+}
+
+function toTransferProgress(sentBytes: number, totalBytes: number): TransferProgress {
+  const safeSentBytes = Math.max(0, sentBytes);
+  const safeTotalBytes = Math.max(0, totalBytes);
+  return {
+    sentBytes: safeSentBytes,
+    totalBytes: safeTotalBytes,
+    percent:
+      safeTotalBytes > 0
+        ? Math.min(99, Math.floor((safeSentBytes / safeTotalBytes) * 100))
+        : 0,
+  };
+}
+
+function absoluteApiUrl(path: string): string {
+  const domain = process.env.EXPO_PUBLIC_DOMAIN;
+  if (!domain) throw new Error('Адрес сервиса обработки не настроен.');
+  return new URL(path, `https://${domain}`).toString();
+}
+
+function uploadVideoOnNative(
+  file: File,
+  url: string,
+  segmentSeconds: number,
+  onProgress: (progress: UploadProgress) => void,
+): Promise<UploadResult> {
+  return file
+    .createUploadTask(url, {
+      uploadType: UploadType.MULTIPART,
+      fieldName: 'file',
+      mimeType: file.type || 'video/mp4',
+      parameters: { segmentSeconds: String(segmentSeconds) },
+      onProgress,
+    })
+    .uploadAsync();
+}
+
+function uploadVideoOnWeb(
+  file: Blob,
+  fileName: string,
+  url: string,
+  segmentSeconds: number,
+  onProgress: (progress: UploadProgress) => void,
+): Promise<UploadResult> {
+  return new Promise((resolve, reject) => {
+    const body = new FormData();
+    body.append('file', file, fileName);
+    body.append('segmentSeconds', String(segmentSeconds));
+
+    const request = new XMLHttpRequest();
+    request.open('POST', url);
+    request.upload.onprogress = (event) => {
+      onProgress({ bytesSent: event.loaded, totalBytes: event.total });
+    };
+    request.onload = () => {
+      resolve({
+        body: request.responseText,
+        status: request.status,
+        headers: {},
+      });
+    };
+    request.onerror = () => reject(new Error('Network error'));
+    request.onabort = () => reject(new Error('Upload cancelled'));
+    request.send(body);
+  });
+}
+
+function downloadZipOnWeb(
+  url: string,
+  onProgress: (progress: TransferProgress) => void,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open('GET', url);
+    request.responseType = 'blob';
+    request.onprogress = (event) => {
+      onProgress(toTransferProgress(event.loaded, event.lengthComputable ? event.total : 0));
+    };
+    request.onload = () => {
+      if (request.status < 200 || request.status >= 300) {
+        reject(new Error(`HTTP ${request.status}`));
+        return;
+      }
+
+      const blob = request.response as Blob;
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = 'clips.zip';
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+      resolve();
+    };
+    request.onerror = () => reject(new Error('Network error'));
+    request.onabort = () => reject(new Error('Download cancelled'));
+    request.send();
+  });
 }
 
 function pluralClips(count: number): string {
@@ -83,21 +203,12 @@ export default function HomeScreen() {
   const [jobId, setJobId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showSettingsButton, setShowSettingsButton] = useState<boolean>(false);
+  const [isUploading, setIsUploading] = useState<boolean>(false);
+  const [uploadProgress, setUploadProgress] = useState<TransferProgress>(emptyProgress);
   const [isDownloading, setIsDownloading] = useState<boolean>(false);
+  const [downloadComplete, setDownloadComplete] = useState<boolean>(false);
+  const [downloadProgress, setDownloadProgress] = useState<TransferProgress>(emptyProgress);
   const lastCelebratedJob = useRef<string | null>(null);
-
-  const createJob = useCreateVideoSplitJob({
-    mutation: {
-      onSuccess: (job) => {
-        setJobId(job.id);
-        setErrorMessage(null);
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      },
-      onError: (error) => {
-        setErrorMessage(getErrorMessage(error));
-      },
-    },
-  });
 
   const jobQuery = useGetVideoSplitJob(jobId ?? '', {
     query: {
@@ -112,7 +223,7 @@ export default function HomeScreen() {
 
   const job = jobQuery.data as VideoSplitJob | undefined;
   const isProcessing =
-    createJob.isPending || job?.status === 'queued' || job?.status === 'processing';
+    isUploading || job?.status === 'queued' || job?.status === 'processing';
   const estimatedClipCount = useMemo(() => {
     const durationSeconds = video?.duration ? video.duration / 1000 : 0;
     return durationSeconds > 0 ? Math.ceil(durationSeconds / segmentSeconds) : null;
@@ -159,7 +270,9 @@ export default function HomeScreen() {
     setVideo(selectedVideo);
     setJobId(null);
     setErrorMessage(null);
-    createJob.reset();
+    setUploadProgress(emptyProgress);
+    setDownloadProgress(emptyProgress);
+    setDownloadComplete(false);
     void Haptics.selectionAsync();
   }
 
@@ -167,48 +280,112 @@ export default function HomeScreen() {
     setJobId(null);
     setVideo(null);
     setErrorMessage(null);
-    createJob.reset();
+    setUploadProgress(emptyProgress);
+    setDownloadProgress(emptyProgress);
+    setDownloadComplete(false);
   }
 
-  function startProcessing(): void {
+  async function startProcessing(): Promise<void> {
     if (!video || isProcessing) return;
     setErrorMessage(null);
-    const file = new File(video.uri);
-    createJob.mutate({
-      data: {
-        file,
-        segmentSeconds,
-      },
-    });
+    setIsUploading(true);
+    setUploadProgress(emptyProgress);
+
+    try {
+      const uploadUrl = absoluteApiUrl(getCreateVideoSplitJobUrl());
+      const onProgress = (progress: UploadProgress) => {
+        setUploadProgress(toTransferProgress(progress.bytesSent, progress.totalBytes));
+      };
+      let result: UploadResult;
+
+      if (Platform.OS === 'web') {
+        let browserFile: Blob | undefined = video.file;
+        if (!browserFile) {
+          const response = await fetch(video.uri);
+          if (!response.ok) throw new Error('Could not read selected video.');
+          browserFile = await response.blob();
+        }
+        if (!browserFile) throw new Error('Could not read selected video.');
+        result = await uploadVideoOnWeb(
+          browserFile,
+          video.fileName ?? 'video.mp4',
+          uploadUrl,
+          segmentSeconds,
+          onProgress,
+        );
+      } else {
+        result = await uploadVideoOnNative(
+          new File(video.uri),
+          uploadUrl,
+          segmentSeconds,
+          onProgress,
+        );
+      }
+
+      if (result.status < 200 || result.status >= 300) {
+        let serverMessage = '';
+        try {
+          const responseBody = JSON.parse(result.body) as { error?: string };
+          serverMessage = responseBody.error ?? '';
+        } catch {
+          serverMessage = '';
+        }
+        throw new Error(`HTTP ${result.status} ${serverMessage}`);
+      }
+
+      const createdJob = JSON.parse(result.body) as VideoSplitJob;
+      if (!createdJob.id) throw new Error('Server returned an invalid job response.');
+      setUploadProgress((progress) => ({
+        ...progress,
+        sentBytes: progress.totalBytes || progress.sentBytes,
+        percent: 100,
+      }));
+      setJobId(createdJob.id);
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    } catch (error) {
+      setErrorMessage(getErrorMessage(error));
+    } finally {
+      setIsUploading(false);
+    }
   }
 
   async function downloadClips(): Promise<void> {
     if (!job) return;
     setIsDownloading(true);
+    setDownloadComplete(false);
+    setDownloadProgress(emptyProgress);
     setErrorMessage(null);
 
     try {
-      const domain = process.env.EXPO_PUBLIC_DOMAIN;
-      if (!domain) throw new Error('Адрес сервиса обработки не настроен.');
-      const downloadUrl = `https://${domain}/api/videos/jobs/${encodeURIComponent(job.id)}/download`;
+      const downloadUrl = absoluteApiUrl(getDownloadVideoSplitJobUrl(job.id));
 
       if (Platform.OS === 'web') {
-        await Linking.openURL(downloadUrl);
-        return;
+        await downloadZipOnWeb(downloadUrl, setDownloadProgress);
+      } else {
+        const downloadDirectory = new Directory(Paths.cache, 'clip-cutter');
+        if (!downloadDirectory.exists) {
+          downloadDirectory.create({ idempotent: true, intermediates: true });
+        }
+        const destination = new File(downloadDirectory, `${job.id}.zip`);
+        const archive = await File.downloadFileAsync(downloadUrl, destination, {
+          idempotent: true,
+          onProgress: ({ bytesWritten, totalBytes }) => {
+            setDownloadProgress(
+              toTransferProgress(bytesWritten, totalBytes),
+            );
+          },
+        });
+        setDownloadProgress((progress) => ({
+          ...progress,
+          sentBytes: progress.totalBytes || progress.sentBytes,
+          percent: 100,
+        }));
+        await Sharing.shareAsync(archive.uri, {
+          dialogTitle: 'Сохранить готовые клипы',
+          mimeType: 'application/zip',
+        });
       }
-
-      const downloadDirectory = new Directory(Paths.cache, 'clip-cutter');
-      if (!downloadDirectory.exists) {
-        downloadDirectory.create({ idempotent: true, intermediates: true });
-      }
-      const destination = new File(downloadDirectory, `${job.id}.zip`);
-      const archive = await File.downloadFileAsync(downloadUrl, destination, {
-        idempotent: true,
-      });
-      await Sharing.shareAsync(archive.uri, {
-        dialogTitle: 'Сохранить готовые клипы',
-        mimeType: 'application/zip',
-      });
+      setDownloadComplete(true);
     } catch {
       setErrorMessage('Не удалось скачать архив. Проверьте подключение и попробуйте ещё раз.');
     } finally {
@@ -384,18 +561,14 @@ export default function HomeScreen() {
             pressed && video && !isProcessing && styles.pressed,
           ]}
         >
-          {createJob.isPending ? (
-            <ActivityIndicator color={colors.primaryForeground} size="small" />
-          ) : (
-            <Ionicons
-              name={isProcessing ? 'hourglass-outline' : 'cut'}
-              size={19}
-              color={colors.primaryForeground}
-            />
-          )}
+          <Ionicons
+            name={isUploading ? 'cloud-upload-outline' : isProcessing ? 'hourglass-outline' : 'cut'}
+            size={19}
+            color={colors.primaryForeground}
+          />
           <Text style={styles.primaryButtonText}>
-            {createJob.isPending
-              ? 'Отправляем видео…'
+            {isUploading
+              ? `Загружаем видео · ${uploadProgress.percent}%`
               : isProcessing
                 ? 'Нарезаем видео…'
                 : estimatedClipCount
@@ -405,14 +578,36 @@ export default function HomeScreen() {
           {!isProcessing && <Ionicons name="arrow-forward" size={17} color={colors.primaryForeground} />}
         </Pressable>
 
-        {createJob.isPending && (
-          <View style={styles.progressCard}>
-            <ActivityIndicator color={colors.primary} size="small" />
-            <View style={styles.progressCopy}>
-              <Text style={styles.progressTitle}>Передаём видео</Text>
-              <Text style={styles.progressSubtitle}>
-                Не закрывайте приложение, пока файл загружается
+        {isUploading && (
+          <View style={styles.transferCard}>
+            <View style={styles.transferHeader}>
+              <View style={styles.transferTitleGroup}>
+                <Ionicons name="cloud-upload-outline" size={17} color={colors.primary} />
+                <Text style={styles.transferTitle}>Загрузка видео</Text>
+              </View>
+              <Text style={styles.transferPercent}>{uploadProgress.percent}%</Text>
+            </View>
+            <View
+              accessibilityRole="progressbar"
+              accessibilityValue={{ min: 0, max: 100, now: uploadProgress.percent }}
+              style={styles.transferTrack}
+            >
+              <View
+                style={[
+                  styles.transferFill,
+                  { width: `${uploadProgress.percent}%` },
+                ]}
+              />
+            </View>
+            <View style={styles.transferBytesRow}>
+              <Text style={styles.transferBytes}>
+                Передано {formatTransferBytes(uploadProgress.sentBytes)}
               </Text>
+              {uploadProgress.totalBytes > 0 && (
+                <Text style={styles.transferBytes}>
+                  из {formatTransferBytes(uploadProgress.totalBytes)}
+                </Text>
+              )}
             </View>
           </View>
         )}
@@ -473,15 +668,54 @@ export default function HomeScreen() {
                 isDownloading && styles.downloadButtonDisabled,
               ]}
             >
-              {isDownloading ? (
-                <ActivityIndicator color={colors.primaryForeground} size="small" />
-              ) : (
-                <Ionicons name="download-outline" size={19} color={colors.primaryForeground} />
-              )}
+              <Ionicons name="download-outline" size={19} color={colors.primaryForeground} />
               <Text style={styles.downloadButtonText}>
-                {isDownloading ? 'Готовим архив…' : 'Сохранить клипы'}
+                {isDownloading
+                  ? `Скачиваем · ${downloadProgress.percent}%`
+                  : downloadComplete
+                    ? 'Скачать ещё раз'
+                    : 'Сохранить клипы'}
               </Text>
             </Pressable>
+            {(isDownloading || downloadComplete) && (
+              <View style={[styles.transferCard, styles.downloadTransferCard]}>
+                <View style={styles.transferHeader}>
+                  <View style={styles.transferTitleGroup}>
+                    <Ionicons
+                      name={downloadComplete ? 'checkmark-circle-outline' : 'download-outline'}
+                      size={17}
+                      color={colors.primary}
+                    />
+                    <Text style={styles.transferTitle}>
+                      {downloadComplete ? 'Архив скачан' : 'Скачивание клипов'}
+                    </Text>
+                  </View>
+                  <Text style={styles.transferPercent}>{downloadProgress.percent}%</Text>
+                </View>
+                <View
+                  accessibilityRole="progressbar"
+                  accessibilityValue={{ min: 0, max: 100, now: downloadProgress.percent }}
+                  style={styles.transferTrack}
+                >
+                  <View
+                    style={[
+                      styles.transferFill,
+                      { width: `${downloadProgress.percent}%` },
+                    ]}
+                  />
+                </View>
+                <View style={styles.transferBytesRow}>
+                  <Text style={styles.transferBytes}>
+                    Скачано {formatTransferBytes(downloadProgress.sentBytes)}
+                  </Text>
+                  {downloadProgress.totalBytes > 0 && (
+                    <Text style={styles.transferBytes}>
+                      из {formatTransferBytes(downloadProgress.totalBytes)}
+                    </Text>
+                  )}
+                </View>
+              </View>
+            )}
             <Pressable
               accessibilityRole="button"
               onPress={startOver}
@@ -817,6 +1051,62 @@ function createStyles(colors: ReturnType<typeof useColors>) {
       height: '100%',
       backgroundColor: colors.primary,
       borderRadius: 99,
+    },
+    transferCard: {
+      gap: 10,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.card,
+      padding: 14,
+      marginBottom: 14,
+    },
+    downloadTransferCard: {
+      marginTop: 12,
+      marginBottom: 4,
+    },
+    transferHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+    },
+    transferTitleGroup: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    transferTitle: {
+      color: colors.foreground,
+      fontFamily: 'Inter_600SemiBold',
+      fontSize: 12,
+    },
+    transferPercent: {
+      color: colors.primary,
+      fontFamily: 'Inter_700Bold',
+      fontSize: 12,
+      fontVariant: ['tabular-nums'],
+    },
+    transferTrack: {
+      height: 8,
+      backgroundColor: colors.muted,
+      borderRadius: 99,
+      overflow: 'hidden',
+    },
+    transferFill: {
+      height: '100%',
+      backgroundColor: colors.primary,
+      borderRadius: 99,
+    },
+    transferBytesRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      gap: 8,
+    },
+    transferBytes: {
+      color: colors.mutedForeground,
+      fontFamily: 'Inter_400Regular',
+      fontSize: 10,
+      fontVariant: ['tabular-nums'],
     },
     progressSubtitle: {
       color: colors.mutedForeground,

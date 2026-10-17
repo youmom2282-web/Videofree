@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { createWriteStream } from "node:fs";
 import {
   mkdir,
   mkdtemp,
@@ -29,6 +30,7 @@ type VideoJobRecord = {
   value: VideoSplitJob;
   directory: string;
   clipsDirectory: string;
+  archivePath: string;
 };
 
 const jobs = new Map<string, VideoJobRecord>();
@@ -103,24 +105,13 @@ router.get(
       basename(job.value.fileName, extname(job.value.fileName))
         .replace(/[^\p{L}\p{N}_-]+/gu, "-")
         .replace(/^-+|-+$/g, "") || "video";
-    res.setHeader("Content-Type", "application/zip");
-    res.setHeader(
-      "Content-Disposition",
-      `attachment; filename="${baseName}-clips.zip"`,
-    );
-
-    const archive = new ZipArchive({ zlib: { level: 6 } });
-    archive.on("error", (error: Error) => {
-      req.log.error({ err: error, jobId }, "Could not create clips archive");
-      if (res.headersSent) {
-        res.destroy(error);
-      } else {
-        res.status(500).json({ error: "Не удалось подготовить архив." });
+    res.download(job.archivePath, `${baseName}-clips.zip`, (error?: Error) => {
+      if (!error) return;
+      req.log.error({ err: error, jobId }, "Could not download clips archive");
+      if (!res.headersSent) {
+        res.status(500).json({ error: "Не удалось скачать архив." });
       }
     });
-    archive.pipe(res);
-    archive.directory(job.clipsDirectory, false);
-    void archive.finalize();
   },
 );
 
@@ -166,6 +157,7 @@ async function createJob(req: Request, res: Response): Promise<void> {
   const id = randomUUID();
   const directory = await mkdtemp(join(tmpdir(), `clip-cutter-${id}-`));
   const clipsDirectory = join(directory, "clips");
+  const archivePath = join(directory, "clips.zip");
   await mkdir(clipsDirectory, { recursive: true });
   const sourcePath = join(directory, `source${extname(uploadedFile.originalname) || ".video"}`);
   await rename(uploadedFile.path, sourcePath);
@@ -181,7 +173,7 @@ async function createJob(req: Request, res: Response): Promise<void> {
     error: null,
     createdAt: new Date(),
   };
-  jobs.set(id, { value, directory, clipsDirectory });
+  jobs.set(id, { value, directory, clipsDirectory, archivePath });
 
   const response = CreateVideoSplitJobResponse.parse(value);
   res.status(202).json(response);
@@ -322,6 +314,8 @@ async function processJob(jobId: string, sourcePath: string): Promise<void> {
         throw new Error("No clips were generated");
       }
       record.value.clipCount = clips.length;
+      record.value.progress = 96;
+      await createClipsArchive(record);
       record.value.status = "completed";
       record.value.progress = 100;
       logger.info({ jobId, clipCount: clips.length }, "Video clips ready");
@@ -329,6 +323,27 @@ async function processJob(jobId: string, sourcePath: string): Promise<void> {
       failJob(record, error);
     }
   });
+}
+
+async function createClipsArchive(record: VideoJobRecord): Promise<void> {
+  const archive = new ZipArchive({ zlib: { level: 6 } });
+  const output = createWriteStream(record.archivePath);
+  const outputFinished = new Promise<void>((resolve, reject) => {
+    output.once("close", resolve);
+    output.once("error", reject);
+    archive.once("error", reject);
+  });
+
+  archive.on("progress", ({ fs }) => {
+    if (fs.totalBytes <= 0) return;
+    record.value.progress = Math.min(
+      99,
+      96 + Math.floor((fs.processedBytes / fs.totalBytes) * 3),
+    );
+  });
+  archive.pipe(output);
+  archive.directory(record.clipsDirectory, false);
+  await Promise.all([archive.finalize(), outputFinished]);
 }
 
 function failJob(record: VideoJobRecord, error: unknown): void {
