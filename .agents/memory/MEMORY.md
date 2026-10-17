@@ -1,0 +1,1 @@
+- [Video clip segmentation](video-clipping-product.md) — keep clips user-selected by duration; don't switch to AI highlights or scene cuts without asking.

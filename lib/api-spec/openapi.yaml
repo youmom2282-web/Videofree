@@ -10,6 +10,8 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: video
+    description: Video clip processing
 paths:
   /healthz:
     get:
@@ -24,6 +26,71 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /videos/jobs:
+    post:
+      operationId: createVideoSplitJob
+      tags: [video]
+      summary: Upload a video and split it into clips
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/VideoSplitInput"
+      responses:
+        "202":
+          description: Video accepted for processing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoSplitJob"
+        "400":
+          description: Invalid video or clip duration
+        "413":
+          description: Video file is too large
+  /videos/jobs/{jobId}:
+    get:
+      operationId: getVideoSplitJob
+      tags: [video]
+      summary: Get video splitting progress
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Current job status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoSplitJob"
+        "404":
+          description: Job not found
+  /videos/jobs/{jobId}/download:
+    get:
+      operationId: downloadVideoSplitJob
+      tags: [video]
+      summary: Download all resulting clips as a ZIP archive
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: ZIP archive containing the generated clips
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: Job not found
+        "409":
+          description: Job has not completed
 components:
   schemas:
     HealthStatus:
@@ -33,4 +100,52 @@ components:
           type: string
       required:
         - status
+    VideoSplitInput:
+      type: object
+      properties:
+        file:
+          type: string
+          format: binary
+        segmentSeconds:
+          type: integer
+          minimum: 15
+          maximum: 1800
+      required:
+        - file
+        - segmentSeconds
+    VideoSplitJob:
+      type: object
+      properties:
+        id:
+          type: string
+        fileName:
+          type: string
+        durationSeconds:
+          type: number
+        segmentSeconds:
+          type: integer
+        clipCount:
+          type: integer
+        status:
+          type: string
+          enum: [queued, processing, completed, failed]
+        progress:
+          type: integer
+          minimum: 0
+          maximum: 100
+        error:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - fileName
+        - durationSeconds
+        - segmentSeconds
+        - clipCount
+        - status
+        - progress
+        - error
+        - createdAt
 

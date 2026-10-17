@@ -1,10 +1,11 @@
-# [Project name]
+# Клипы из видео
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+Мобильное приложение, которое нарезает загруженные длинные видео на клипы выбранной длительности.
 
 ## Run & Operate
 
 - `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
+- `pnpm --filter @workspace/clip-cutter run dev` — run the Expo mobile app
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
@@ -22,15 +23,19 @@ _Replace the heading above with the project's name, and this line with one sente
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `artifacts/clip-cutter` — Expo mobile app and video-selection UI
+- `artifacts/api-server/src/routes/videos.ts` — upload, FFmpeg processing, job status, and ZIP download
+- `lib/api-spec/openapi.yaml` — shared video-processing API contract
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- Video files are processed by the shared API server with FFmpeg; output is delivered as one ZIP archive.
+- Uploaded files and results are temporary and are removed after 24 hours; video jobs are held in memory.
+- Keep the first workflow focused on splitting at a user-selected duration rather than detecting highlights.
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+Users choose a video, select a clip length, follow processing progress, and save all resulting MP4 clips from a ZIP archive.
 
 ## User preferences
 

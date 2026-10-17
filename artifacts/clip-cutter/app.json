@@ -1,0 +1,37 @@
+{
+  "expo": {
+    "name": "Клипы из видео",
+    "slug": "clip-cutter",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "splash": {
+      "backgroundColor": "#f5f2ec",
+      "image": "./assets/images/icon.png",
+      "resizeMode": "contain"
+    },
+    "scheme": "clip-cutter",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": false
+    },
+    "android": {},
+    "web": {
+      "favicon": "./assets/images/icon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sharing",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Разрешите доступ к видео, чтобы нарезать их на клипы."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    }
+  }
+}
