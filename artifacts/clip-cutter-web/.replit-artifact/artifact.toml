@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/clip-cutter-web/"
+title = "Клипы из видео — сайт"
+description = "Веб-версия сервиса для загрузки длинного видео, нарезки на клипы выбранной длительности и скачивания готового ZIP-архива."
+version = "1.0.0"
+id = "artifacts/clip-cutter-web"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/clip-cutter-web/" ]
+localPort = 19922
+
+[services.development]
+run = "pnpm --filter @workspace/clip-cutter-web run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/clip-cutter-web", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/clip-cutter-web/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "19922"
+BASE_PATH = "/clip-cutter-web/"
