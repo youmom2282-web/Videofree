@@ -106,6 +106,9 @@ components:
         file:
           type: string
           format: binary
+        bannerFile:
+          type: string
+          format: binary
         segmentSeconds:
           type: integer
           minimum: 15
@@ -124,6 +127,8 @@ components:
           type: number
         segmentSeconds:
           type: integer
+        bannerDurationSeconds:
+          type: ["number", "null"]
         clipCount:
           type: integer
         status:
@@ -143,6 +148,7 @@ components:
         - fileName
         - durationSeconds
         - segmentSeconds
+        - bannerDurationSeconds
         - clipCount
         - status
         - progress
