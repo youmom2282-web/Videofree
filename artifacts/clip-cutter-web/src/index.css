@@ -49,57 +49,57 @@
 }
 
 :root {
-  --button-outline: rgba(23, 33, 46, .1);
-  --badge-outline: rgba(23, 33, 46, .05);
-  --opaque-button-border-intensity: -8;
-  --elevate-1: rgba(23, 33, 46, .03);
-  --elevate-2: rgba(23, 33, 46, .07);
-  --background: 40 29% 94%;
-  --foreground: 214 32% 14%;
-  --border: 40 16% 85%;
-  --card: 40 30% 99%;
-  --card-foreground: 214 32% 14%;
-  --card-border: 40 16% 85%;
-  --sidebar: 40 29% 94%;
-  --sidebar-foreground: 214 32% 14%;
-  --sidebar-border: 40 16% 85%;
-  --sidebar-primary: 10 77% 61%;
-  --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 17 75% 92%;
-  --sidebar-accent-foreground: 12 55% 43%;
-  --sidebar-ring: 10 77% 61%;
-  --popover: 40 30% 99%;
-  --popover-foreground: 214 32% 14%;
-  --popover-border: 40 16% 85%;
-  --primary: 10 77% 61%;
-  --primary-foreground: 0 0% 100%;
-  --secondary: 40 21% 90%;
-  --secondary-foreground: 211 22% 20%;
-  --muted: 40 18% 91%;
-  --muted-foreground: 210 5% 48%;
-  --accent: 17 75% 92%;
-  --accent-foreground: 12 55% 43%;
-  --destructive: 4 56% 54%;
-  --destructive-foreground: 0 0% 100%;
-  --input: 40 16% 85%;
-  --ring: 10 77% 61%;
-  --chart-1: 10 77% 61%;
-  --chart-2: 214 32% 23%;
-  --chart-3: 36 57% 64%;
-  --chart-4: 168 28% 52%;
-  --chart-5: 4 56% 54%;
+  --button-outline: rgba(244, 239, 255, .16);
+  --badge-outline: rgba(244, 239, 255, .08);
+  --opaque-button-border-intensity: 12;
+  --elevate-1: rgba(195, 171, 255, .04);
+  --elevate-2: rgba(195, 171, 255, .08);
+  --background: 260 38% 7%;
+  --foreground: 264 45% 95%;
+  --border: 263 23% 25%;
+  --card: 261 32% 11%;
+  --card-foreground: 264 45% 95%;
+  --card-border: 263 23% 25%;
+  --sidebar: 260 38% 7%;
+  --sidebar-foreground: 264 45% 95%;
+  --sidebar-border: 263 23% 25%;
+  --sidebar-primary: 256 70% 68%;
+  --sidebar-primary-foreground: 260 38% 8%;
+  --sidebar-accent: 263 28% 19%;
+  --sidebar-accent-foreground: 264 45% 95%;
+  --sidebar-ring: 256 70% 68%;
+  --popover: 261 32% 11%;
+  --popover-foreground: 264 45% 95%;
+  --popover-border: 263 23% 25%;
+  --primary: 256 70% 68%;
+  --primary-foreground: 260 38% 8%;
+  --secondary: 263 28% 19%;
+  --secondary-foreground: 264 45% 95%;
+  --muted: 261 30% 14%;
+  --muted-foreground: 267 18% 66%;
+  --accent: 263 28% 19%;
+  --accent-foreground: 264 45% 95%;
+  --destructive: 345 100% 76%;
+  --destructive-foreground: 260 38% 8%;
+  --input: 263 23% 25%;
+  --ring: 256 70% 68%;
+  --chart-1: 256 70% 68%;
+  --chart-2: 274 58% 78%;
+  --chart-3: 206 72% 70%;
+  --chart-4: 157 48% 63%;
+  --chart-5: 345 100% 76%;
   --app-font-sans: 'DM Sans', sans-serif;
   --app-font-serif: 'Manrope', sans-serif;
   --app-font-mono: 'SFMono-Regular', Consolas, monospace;
   --radius: 18px;
-  --shadow-2xs: 0 1px 2px rgba(23, 33, 46, .03);
-  --shadow-xs: 0 2px 5px rgba(23, 33, 46, .04);
-  --shadow-sm: 0 5px 16px rgba(35, 39, 42, .06);
-  --shadow: 0 12px 32px rgba(35, 39, 42, .08);
-  --shadow-md: 0 16px 38px rgba(35, 39, 42, .09);
-  --shadow-lg: 0 24px 60px rgba(35, 39, 42, .12);
-  --shadow-xl: 0 30px 80px rgba(35, 39, 42, .14);
-  --shadow-2xl: 0 40px 100px rgba(35, 39, 42, .17);
+  --shadow-2xs: 0 1px 2px rgba(4, 2, 10, .22);
+  --shadow-xs: 0 2px 5px rgba(4, 2, 10, .24);
+  --shadow-sm: 0 5px 16px rgba(4, 2, 10, .28);
+  --shadow: 0 12px 32px rgba(4, 2, 10, .34);
+  --shadow-md: 0 16px 38px rgba(4, 2, 10, .38);
+  --shadow-lg: 0 24px 60px rgba(4, 2, 10, .42);
+  --shadow-xl: 0 30px 80px rgba(4, 2, 10, .46);
+  --shadow-2xl: 0 40px 100px rgba(4, 2, 10, .5);
   --tracking-normal: 0;
   --spacing: .25rem;
   --primary-border: hsl(var(--primary));
@@ -188,4 +188,111 @@ button:focus-visible, input:focus-visible, [tabindex]:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
+}
+
+.dark-purple-theme {
+  --dp-bg: #0f0b18;
+  --dp-surface-1: #181224;
+  --dp-surface-2: #211a31;
+  --dp-surface-3: #2b223d;
+  --dp-surface-hover: #342748;
+  --dp-border: #3d314f;
+  --dp-border-strong: #57466d;
+  --dp-text: #f4efff;
+  --dp-text-secondary: #d5cce5;
+  --dp-muted: #a99dbd;
+  --dp-lilac: #c8b7ff;
+  --dp-accent: #9271e8;
+  --dp-accent-hover: #7d59d2;
+  --dp-accent-deep: #392650;
+  --dp-success: #86d5af;
+  --dp-success-deep: #347b5d;
+  --dp-success-bg: #183b30;
+  --dp-danger: #ff9fb5;
+  --dp-danger-bg: #442132;
+  min-height: 100vh;
+  color: var(--dp-text);
+  background-color: var(--dp-bg);
+  background-image: radial-gradient(ellipse at 52% -15%, rgba(105, 73, 157, .2), transparent 55%);
+}
+
+.dark-purple-theme [class~="bg-[#f5f2ec]"] { background-color: var(--dp-bg) !important; }
+.dark-purple-theme [class~="bg-[#fffdf9]"] { background-color: var(--dp-surface-1) !important; }
+.dark-purple-theme [class~="bg-[#faf8f3]"],
+.dark-purple-theme [class~="bg-[#f9f6f0]"],
+.dark-purple-theme [class~="bg-[#fffaf3]"] { background-color: var(--dp-surface-2) !important; }
+.dark-purple-theme [class~="bg-[#fffaf3]/75"] { background-color: rgba(231, 218, 255, .13) !important; }
+.dark-purple-theme [class~="bg-[#eee9df]"] { background-color: #241b34 !important; }
+.dark-purple-theme [class~="bg-[#eeebe5]"],
+.dark-purple-theme [class~="bg-[#ece8e0]"],
+.dark-purple-theme [class~="bg-[#e8edf2]"],
+.dark-purple-theme [class~="bg-[#f1f3f3]"] { background-color: var(--dp-surface-3) !important; }
+.dark-purple-theme [class~="bg-[#fbe4dc]"],
+.dark-purple-theme [class~="bg-[#fdf0eb]"],
+.dark-purple-theme [class~="bg-[#f5b09d]"] { background-color: #352546 !important; }
+.dark-purple-theme [class~="bg-[#fff0ed]"],
+.dark-purple-theme [class~="bg-[#fff8f5]"] { background-color: var(--dp-danger-bg) !important; }
+.dark-purple-theme [class~="bg-[#e4eee8]"] { background-color: var(--dp-success-bg) !important; }
+.dark-purple-theme [class~="bg-[#17212e]"],
+.dark-purple-theme [class~="bg-[#172b49]"] { background-color: var(--dp-accent-deep) !important; }
+.dark-purple-theme [class~="bg-[#e86c4f]"] { background-color: var(--dp-accent) !important; }
+.dark-purple-theme [class~="bg-[#5b9a79]"] { background-color: var(--dp-success-deep) !important; }
+
+.dark-purple-theme [class~="hover:bg-[#20395e]"]:hover,
+.dark-purple-theme [class~="hover:bg-[#d85d42]"]:hover,
+.dark-purple-theme [class~="hover:bg-[#d95d42]"]:hover { background-color: var(--dp-accent-hover) !important; }
+.dark-purple-theme [class~="hover:bg-[#eeebe5]"]:hover,
+.dark-purple-theme [class~="hover:bg-[#f5f2ec]"]:hover,
+.dark-purple-theme [class~="hover:bg-[#faf8f3]"]:hover,
+.dark-purple-theme [class~="hover:bg-[#fdf8f3]"]:hover { background-color: var(--dp-surface-hover) !important; }
+.dark-purple-theme [class~="disabled:bg-[#d7d2c9]"]:disabled { background-color: #3b3249 !important; }
+
+.dark-purple-theme [class~="text-[#17212e]"],
+.dark-purple-theme [class~="text-[#26313c]"] { color: var(--dp-text) !important; }
+.dark-purple-theme [class~="text-[#172b49]"],
+.dark-purple-theme [class~="text-[#a74730]"],
+.dark-purple-theme [class~="text-[#a83f35]"],
+.dark-purple-theme [class~="text-[#b34f37]"],
+.dark-purple-theme [class~="text-[#b6543e]"],
+.dark-purple-theme [class~="text-[#ba4b3f]"],
+.dark-purple-theme [class~="text-[#c4553d]"],
+.dark-purple-theme [class~="text-[#d4d8df]"],
+.dark-purple-theme [class~="text-[#e86c4f]"],
+.dark-purple-theme [class~="text-[#f58c6e]"],
+.dark-purple-theme [class~="text-[#ffb39e]"] { color: var(--dp-lilac) !important; }
+.dark-purple-theme [class~="text-[#485057]"],
+.dark-purple-theme [class~="text-[#596067]"] { color: var(--dp-text-secondary) !important; }
+.dark-purple-theme [class~="text-[#667078]"],
+.dark-purple-theme [class~="text-[#66716f]"],
+.dark-purple-theme [class~="text-[#747a80]"],
+.dark-purple-theme [class~="text-[#858b8d]"],
+.dark-purple-theme [class~="text-[#8b8e8f]"],
+.dark-purple-theme [class~="text-[#a3a59f]"] { color: var(--dp-muted) !important; }
+.dark-purple-theme [class~="text-[#34745c]"],
+.dark-purple-theme [class~="text-[#5b8c70]"] { color: var(--dp-success) !important; }
+.dark-purple-theme [class~="text-[#9c443b]"],
+.dark-purple-theme [class~="text-[#b5473d]"] { color: var(--dp-danger) !important; }
+.dark-purple-theme [class~="text-[#fffaf3]"] { color: var(--dp-text) !important; }
+.dark-purple-theme [class~="hover:text-[#17212e]"]:hover { color: var(--dp-text) !important; }
+.dark-purple-theme [class~="disabled:text-[#868984]"]:disabled { color: #a89db8 !important; }
+
+.dark-purple-theme [class~="border-[#e1ddd5]"],
+.dark-purple-theme [class~="border-[#eeebe5]"] { border-color: var(--dp-border) !important; }
+.dark-purple-theme [class~="border-[#d7d2c9]"],
+.dark-purple-theme [class~="border-[#d8d1c6]"],
+.dark-purple-theme [class~="border-[#d8d3ca]"],
+.dark-purple-theme [class~="border-[#dcd5ca]"],
+.dark-purple-theme [class~="border-[#eacac4]"] { border-color: var(--dp-border-strong) !important; }
+.dark-purple-theme [class~="border-[#172b49]"],
+.dark-purple-theme [class~="border-[#e86c4f]"] { border-color: var(--dp-accent) !important; }
+.dark-purple-theme [class~="hover:border-[#a9aca9]"]:hover { border-color: var(--dp-border-strong) !important; }
+.dark-purple-theme [class~="hover:border-[#e86c4f]"]:hover { border-color: var(--dp-lilac) !important; }
+
+.dark-purple-theme .film-strip {
+  background-image: linear-gradient(90deg, transparent 0 7px, rgba(210, 194, 255, .2) 7px 9px, transparent 9px 16px);
+}
+
+.dark-purple-theme ::selection {
+  color: var(--dp-text);
+  background: rgba(146, 113, 232, .4);
 }

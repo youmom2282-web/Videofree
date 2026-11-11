@@ -540,7 +540,7 @@ function Home() {
   );
 
   return (
-    <div className="page-enter min-h-[100dvh] bg-[#f5f2ec] text-[#17212e]">
+    <div className="page-enter min-h-[100dvh] dark-purple-theme">
       <header className="mx-auto flex w-full max-w-[1200px] items-center justify-between px-5 py-5 sm:px-8 lg:px-12">
         <Brand />
         <div className="flex items-center gap-2 rounded-full border border-[#e1ddd5] bg-[#f9f6f0] px-3 py-2 text-[11px] font-semibold text-[#66716f] sm:px-3.5 sm:text-xs" data-testid="text-secure-transfer">
