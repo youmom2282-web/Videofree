@@ -11,6 +11,7 @@ export interface HealthStatus {
 
 export interface VideoSplitInput {
   file: Blob;
+  bannerFile?: Blob;
   /**
      * @minimum 15
      * @maximum 1800
@@ -33,6 +34,8 @@ export interface VideoSplitJob {
   fileName: string;
   durationSeconds: number;
   segmentSeconds: number;
+  /** @nullable */
+  bannerDurationSeconds: number | null;
   clipCount: number;
   status: VideoSplitJobStatus;
   /**

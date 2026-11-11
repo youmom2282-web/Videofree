@@ -8,6 +8,7 @@
 
 export interface VideoSplitInput {
   file: Blob;
+  bannerFile?: Blob;
   /**
      * @minimum 15
      * @maximum 1800

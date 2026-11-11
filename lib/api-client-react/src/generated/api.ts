@@ -144,6 +144,9 @@ export const getCreateVideoSplitJobUrl = () => {
 export const createVideoSplitJob = async (videoSplitInput: VideoSplitInput, options?: Parameters<typeof customFetch>[1]): Promise<VideoSplitJob> => {
     const formData = new FormData();
 formData.append(`file`, videoSplitInput.file);
+if(videoSplitInput.bannerFile !== undefined) {
+ formData.append(`bannerFile`, videoSplitInput.bannerFile);
+ }
 formData.append(`segmentSeconds`, videoSplitInput.segmentSeconds.toString())
 
   return customFetch<VideoSplitJob>(getCreateVideoSplitJobUrl(),

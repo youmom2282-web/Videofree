@@ -12,6 +12,8 @@ export interface VideoSplitJob {
   fileName: string;
   durationSeconds: number;
   segmentSeconds: number;
+  /** @nullable */
+  bannerDurationSeconds: number | null;
   clipCount: number;
   status: VideoSplitJobStatus;
   /**

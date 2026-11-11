@@ -17,6 +17,7 @@ import {
   HardDrive,
   LoaderCircle,
   LockKeyhole,
+  PictureInPicture2,
   Plus,
   RotateCcw,
   Scissors,
@@ -45,6 +46,7 @@ import {
 
 const queryClient = new QueryClient();
 const MAX_FILE_BYTES = 2 * 1024 * 1024 * 1024;
+const MAX_BANNER_SECONDS = 60;
 const PRESETS = [30, 60, 120, 300];
 
 type UploadState = { percent: number; loaded: number; total: number };
@@ -80,6 +82,7 @@ function makeRequestError(xhr: XMLHttpRequest, fallback: string) {
 
 function uploadWithProgress(
   file: Blob,
+  bannerFile: Blob | undefined,
   segmentSeconds: number,
   onProgress: (progress: UploadState) => void,
 ) {
@@ -87,12 +90,13 @@ function uploadWithProgress(
     const xhr = new XMLHttpRequest();
     const form = new FormData();
     form.append('file', file);
+    if (bannerFile) form.append('bannerFile', bannerFile);
     form.append('segmentSeconds', String(segmentSeconds));
     xhr.open('POST', getCreateVideoSplitJobUrl());
     xhr.withCredentials = true;
     xhr.responseType = 'text';
     xhr.upload.onprogress = (event) => {
-      const total = event.lengthComputable ? event.total : file.size;
+      const total = event.lengthComputable ? event.total : file.size + (bannerFile?.size ?? 0);
       onProgress({
         percent: total ? Math.min(100, Math.round((event.loaded / total) * 100)) : 0,
         loaded: event.loaded,
@@ -216,6 +220,8 @@ function Meter({ progress, tone = 'coral' }: { progress: number; tone?: 'coral' 
 
 function Home() {
   const [file, setFile] = useState<File | null>(null);
+  const [bannerFile, setBannerFile] = useState<File | null>(null);
+  const [bannerDuration, setBannerDuration] = useState(0);
   const [segmentSeconds, setSegmentSeconds] = useState(60);
   const [customSeconds, setCustomSeconds] = useState('');
   const [isCustom, setIsCustom] = useState(false);
@@ -228,11 +234,12 @@ function Home() {
   const [isDownloading, setIsDownloading] = useState(false);
   const [videoDuration, setVideoDuration] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const bannerInputRef = useRef<HTMLInputElement>(null);
   const objectUrlRef = useRef('');
 
   const createJob = useCreateVideoSplitJob({
     mutation: {
-      mutationFn: ({ data }) => uploadWithProgress(data.file as File, data.segmentSeconds, setUploadProgress),
+      mutationFn: ({ data }) => uploadWithProgress(data.file, data.bannerFile, data.segmentSeconds, setUploadProgress),
     },
   });
   const statusQuery = useGetVideoSplitJob(jobId, {
@@ -255,6 +262,12 @@ function Home() {
   const busy = createJob.isPending || Boolean(job && (job.status === 'queued' || job.status === 'processing'));
   const segmentValue = isCustom ? Number(customSeconds) : segmentSeconds;
   const segmentValid = Number.isInteger(segmentValue) && segmentValue >= 15 && segmentValue <= 1800;
+  const bannerDurationLimit = Math.min(MAX_BANNER_SECONDS, segmentValue);
+  const bannerDurationValid = !bannerFile || (
+    bannerDuration > 0 &&
+    segmentValid &&
+    bannerDuration <= bannerDurationLimit + 0.1
+  );
   const estimatedClips = videoDuration > 0 && segmentValid ? Math.ceil(videoDuration / segmentValue) : null;
 
   useEffect(() => {
@@ -265,6 +278,8 @@ function Home() {
 
   const resetForAnother = useCallback(() => {
     setFile(null);
+    setBannerFile(null);
+    setBannerDuration(0);
     setJobId('');
     setVideoDuration(0);
     setUploadProgress({ percent: 0, loaded: 0, total: 0 });
@@ -281,6 +296,7 @@ function Home() {
       queryClient.removeQueries({ queryKey: getDownloadVideoSplitJobQueryKey(jobId) });
     }
     if (inputRef.current) inputRef.current.value = '';
+    if (bannerInputRef.current) bannerInputRef.current.value = '';
   }, [createJob, jobId]);
 
   const selectFile = useCallback((candidate?: File) => {
@@ -321,11 +337,11 @@ function Home() {
   }, [createJob, jobId]);
 
   const handleUpload = () => {
-    if (!file || !segmentValid || busy) return;
+    if (!file || !segmentValid || !bannerDurationValid || busy) return;
     setTransferError('');
     setUploadProgress({ percent: 0, loaded: 0, total: 0 });
     createJob.mutate(
-      { data: { file, segmentSeconds: segmentValue } },
+      { data: { file, ...(bannerFile ? { bannerFile } : {}), segmentSeconds: segmentValue } },
       {
         onSuccess: (result) => {
           setJobId(result.id);
@@ -363,6 +379,46 @@ function Home() {
     if (inputRef.current) inputRef.current.value = '';
   };
 
+  const selectBanner = (candidate?: File) => {
+    if (!candidate) return;
+    setTransferError('');
+    if (!candidate.type.startsWith('video/') && !/\.(mp4|mov|m4v|mkv|webm|avi)$/i.test(candidate.name)) {
+      setBannerFile(null);
+      setBannerDuration(0);
+      setTransferError('Похоже, это не видео. Выберите видеофайл для окна-вставки.');
+      return;
+    }
+    if (candidate.size > MAX_FILE_BYTES) {
+      setBannerFile(null);
+      setBannerDuration(0);
+      setTransferError('Файл вставки больше 2 ГБ. Выберите файл меньшего размера.');
+      return;
+    }
+    setBannerFile(candidate);
+    setBannerDuration(0);
+    const url = URL.createObjectURL(candidate);
+    const probe = document.createElement('video');
+    probe.preload = 'metadata';
+    probe.onloadedmetadata = () => {
+      if (Number.isFinite(probe.duration) && probe.duration > 0) setBannerDuration(probe.duration);
+      else setBannerDuration(-1);
+      URL.revokeObjectURL(url);
+    };
+    probe.onerror = () => {
+      setBannerDuration(-1);
+      setTransferError('Не удалось прочитать длительность видео-вставки. Выберите другой файл.');
+      URL.revokeObjectURL(url);
+    };
+    probe.src = url;
+  };
+
+  const clearBanner = () => {
+    setBannerFile(null);
+    setBannerDuration(0);
+    setTransferError('');
+    if (bannerInputRef.current) bannerInputRef.current.value = '';
+  };
+
   const renderJobStatus = () => {
     if (!job && !createJob.isPending) return null;
     if (createJob.isPending) {
@@ -373,14 +429,14 @@ function Home() {
             <div>
               <div className="mb-2 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.14em] text-[#a74730]"><Upload size={14} /> Загрузка видео</div>
               <h2 className="max-w-xl break-all font-serif text-xl font-bold tracking-[-.04em] text-[#17212e]">{file?.name}</h2>
-              <p className="mt-1 text-sm text-[#747a80]">Не закрывайте страницу до завершения загрузки.</p>
+              <p className="mt-1 text-sm text-[#747a80]">{bannerFile ? `Вставка: ${bannerFile.name}. Не закрывайте страницу до завершения передачи обоих файлов.` : 'Не закрывайте страницу до завершения загрузки.'}</p>
             </div>
             <span className="font-serif text-2xl font-extrabold tracking-[-.06em] text-[#17212e]">{value}%</span>
           </div>
           <div className="mt-6"><Meter progress={value} /></div>
           <div className="mt-3 flex justify-between text-xs text-[#747a80]">
             <span>{uploadProgress.loaded ? `${formatBytes(uploadProgress.loaded)} отправлено` : 'Подготовка передачи…'}</span>
-            <span>{uploadProgress.total ? `из ${formatBytes(uploadProgress.total)}` : file ? formatBytes(file.size) : ''}</span>
+            <span>{uploadProgress.total ? `из ${formatBytes(uploadProgress.total)}` : file ? formatBytes(file.size + (bannerFile?.size ?? 0)) : ''}</span>
           </div>
           <div className="mt-6 flex items-center gap-2 border-t border-[#eeebe5] pt-4 text-xs text-[#747a80]"><LockKeyhole size={14} /> Передача идёт напрямую на сервер по защищённому соединению</div>
         </section>
@@ -406,7 +462,7 @@ function Home() {
               </div>
               <h2 className="break-all font-serif text-xl font-bold tracking-[-.04em] text-[#17212e]">{job.fileName}</h2>
               <p className="mt-1 text-sm text-[#747a80]">
-                {failed ? (job.error || 'Проверьте видео и попробуйте ещё раз.') : complete ? `${job.clipCount} ${job.clipCount === 1 ? 'клип' : job.clipCount < 5 ? 'клипа' : 'клипов'} по ${job.segmentSeconds} сек.` : 'Оставьте эту страницу открытой — статус обновляется автоматически.'}
+                {failed ? (job.error || 'Проверьте видео и попробуйте ещё раз.') : complete ? `${job.clipCount} ${job.clipCount === 1 ? 'клип' : job.clipCount < 5 ? 'клипа' : 'клипов'} по ${job.segmentSeconds} сек.${job.bannerDurationSeconds ? ` + ${formatDuration(job.bannerDurationSeconds)} на видео-вставку в каждом` : ''}.` : 'Оставьте эту страницу открытой — статус обновляется автоматически.'}
               </p>
             </div>
           </div>
@@ -439,6 +495,7 @@ function Home() {
           <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 border-t border-[#eeebe5] pt-4 text-xs text-[#747a80]">
             <span className="inline-flex items-center gap-1.5"><Film size={14} /> {job.clipCount} MP4-файлов</span>
             <span className="inline-flex items-center gap-1.5"><Clock3 size={14} /> Видео {formatDuration(job.durationSeconds)}</span>
+            {job.bannerDurationSeconds !== null && job.bannerDurationSeconds > 0 && <span className="inline-flex items-center gap-1.5"><PictureInPicture2 size={14} /> + {formatDuration(job.bannerDurationSeconds)} в каждом клипе</span>}
             <span className="inline-flex items-center gap-1.5"><HardDrive size={14} /> Один ZIP-архив</span>
           </div>
         )}
@@ -590,9 +647,66 @@ function Home() {
                   <p className="mt-3 flex items-center gap-1.5 text-[11px] text-[#858b8d] sm:hidden"><HardDrive size={13} /> Максимальный размер файла — 2 ГБ</p>
                 </div>
 
-                <div className="px-5 py-5 sm:px-8 sm:py-6">
+                <div className="border-b border-[#eeebe5] px-5 py-5 sm:px-8 sm:py-6">
                   <div className="mb-4 flex items-center gap-3">
                     <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#172b49] font-mono text-[11px] font-bold text-white">02</span>
+                    <div className="min-w-0">
+                      <h2 className="font-serif text-lg font-bold tracking-[-.035em]">Видео-вставка <span className="font-sans text-sm font-medium text-[#858b8d]">(необязательно)</span></h2>
+                      <p className="mt-0.5 text-xs leading-5 text-[#747a80]">Небольшое окно поверх стоп-кадра в середине каждого клипа. До 60 секунд и не длиннее выбранного клипа.</p>
+                    </div>
+                  </div>
+                  <input
+                    ref={bannerInputRef}
+                    type="file"
+                    accept="video/*,.mp4,.mov,.m4v,.mkv,.webm,.avi"
+                    className="sr-only"
+                    onChange={(event) => selectBanner(event.target.files?.[0])}
+                    data-testid="input-banner-video"
+                  />
+                  {bannerFile ? (
+                    <div className="flex items-center gap-3 rounded-[16px] border border-[#e1ddd5] bg-[#faf8f3] p-3.5 sm:px-4" data-testid="text-banner-selected">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e8edf2] text-[#172b49]"><PictureInPicture2 size={19} /></div>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-bold text-[#17212e]">{bannerFile.name}</p>
+                        <p className="mt-1 text-xs text-[#747a80]">{formatBytes(bannerFile.size)}{bannerDuration > 0 ? ` · ${formatDuration(bannerDuration)}` : bannerDuration < 0 ? ' · не удалось прочитать длительность' : ' · считываем длительность'}</p>
+                      </div>
+                      <button type="button" onClick={clearBanner} aria-label="Убрать видео-вставку" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[#747a80] hover:bg-[#eeebe5] hover:text-[#17212e]" data-testid="button-clear-banner"><X size={17} /></button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => bannerInputRef.current?.click()}
+                      className="flex min-h-[68px] w-full items-center gap-3 rounded-[16px] border border-dashed border-[#d7d2c9] bg-[#faf8f3] px-4 py-3 text-left transition hover:border-[#e86c4f] hover:bg-[#fdf8f3]"
+                      data-testid="button-choose-banner"
+                    >
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e8edf2] text-[#172b49]"><PictureInPicture2 size={19} /></span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-bold text-[#17212e]">Добавить видео в маленьком окне</span>
+                        <span className="mt-1 block text-xs text-[#747a80]">Его изображение и звук появятся на время вставки</span>
+                      </span>
+                      <span className="hidden rounded-xl border border-[#e1ddd5] bg-[#fffdf9] px-3 py-2 text-xs font-bold text-[#26313c] sm:block">Выбрать</span>
+                    </button>
+                  )}
+                  {bannerFile && (
+                    <p className="mt-3 rounded-xl bg-[#f1f3f3] px-3.5 py-3 text-xs leading-[1.6] text-[#596067]" data-testid="text-banner-behavior">
+                      На время вставки основное видео и его звук остановятся на кадре. После вставки воспроизведение продолжится с той же точки. Каждый клип станет длиннее на {bannerDuration ? formatDuration(bannerDuration) : 'длительность вставки'}.
+                    </p>
+                  )}
+                  {bannerFile && bannerDuration > 0 && segmentValid && bannerDuration > bannerDurationLimit + 0.1 && (
+                    <p className="mt-3 text-xs text-[#b5473d]" role="alert" data-testid="text-banner-duration-validation">
+                      Выберите баннер не длиннее {bannerDurationLimit} секунд или увеличьте длину клипа.
+                    </p>
+                  )}
+                  {bannerFile && bannerDuration < 0 && (
+                    <p className="mt-3 text-xs text-[#b5473d]" role="alert" data-testid="text-banner-file-error">
+                      Не удалось прочитать видео-вставку. Попробуйте другой файл.
+                    </p>
+                  )}
+                </div>
+
+                <div className="px-5 py-5 sm:px-8 sm:py-6">
+                  <div className="mb-4 flex items-center gap-3">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#172b49] font-mono text-[11px] font-bold text-white">03</span>
                     <div>
                       <h2 className="font-serif text-lg font-bold tracking-[-.035em]">Длина одного клипа</h2>
                     </div>
@@ -647,7 +761,7 @@ function Home() {
                           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#fbe4dc] text-[#b34f37]"><Clapperboard size={17} /></div>
                           <div>
                             <p className="text-sm font-bold text-[#26313c]">Примерно {estimatedClips} {estimatedClips === 1 ? 'клип' : estimatedClips < 5 ? 'клипа' : 'клипов'}</p>
-                            <p className="text-[11px] text-[#858b8d]">Последний клип может быть короче</p>
+                            <p className="text-[11px] text-[#858b8d]">{bannerFile ? `К каждому добавится ${bannerDuration ? formatDuration(bannerDuration) : 'длительность вставки'}` : 'Последний клип может быть короче'}</p>
                           </div>
                         </div>
                       ) : (
@@ -656,13 +770,14 @@ function Home() {
                     </div>
                     <button
                       onClick={handleUpload}
-                      disabled={!file || !segmentValid || busy}
+                      disabled={!file || !segmentValid || !bannerDurationValid || busy}
                       className="inline-flex h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#e86c4f] px-5 text-sm font-bold text-white shadow-[0_4px_12px_rgba(232,108,79,.2)] transition hover:-translate-y-0.5 hover:bg-[#d95d42] disabled:cursor-not-allowed disabled:transform-none disabled:bg-[#d7d2c9] disabled:text-[#868984] disabled:shadow-none sm:w-auto sm:min-w-[180px]"
                       data-testid="button-upload-and-split"
                     >
                       <Scissors size={17} /> Загрузить и нарезать
                     </button>
                   </div>
+                  {bannerFile && estimatedClips && bannerDuration > 0 && <p className="mt-3 text-xs text-[#747a80]" data-testid="text-total-banner-time">Общее дополнительное время в архиве: примерно {formatDuration(estimatedClips * bannerDuration)}.</p>}
                   {transferError && <p className="mt-4 flex items-start gap-2 rounded-xl bg-[#fff0ed] px-3.5 py-3 text-sm text-[#a83f35]" role="alert" data-testid="text-transfer-error"><AlertCircle size={17} className="mt-0.5 shrink-0" />{transferError}</p>}
                 </div>
               </div>

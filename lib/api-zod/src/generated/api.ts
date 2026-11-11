@@ -27,6 +27,7 @@ export const createVideoSplitJobBodySegmentSecondsMax = 1800;
 
 export const CreateVideoSplitJobBody = zod.object({
   "file": zod.instanceof(Blob),
+  "bannerFile": zod.instanceof(Blob).optional(),
   "segmentSeconds": zod.number().int().min(createVideoSplitJobBodySegmentSecondsMin).max(createVideoSplitJobBodySegmentSecondsMax)
 })
 
@@ -40,6 +41,7 @@ export const CreateVideoSplitJobResponse = zod.object({
   "fileName": zod.string(),
   "durationSeconds": zod.number(),
   "segmentSeconds": zod.number().int(),
+  "bannerDurationSeconds": zod.number().nullable(),
   "clipCount": zod.number().int(),
   "status": zod.enum(['queued', 'processing', 'completed', 'failed']),
   "progress": zod.number().int().min(createVideoSplitJobResponseProgressMin).max(createVideoSplitJobResponseProgressMax),
@@ -65,6 +67,7 @@ export const GetVideoSplitJobResponse = zod.object({
   "fileName": zod.string(),
   "durationSeconds": zod.number(),
   "segmentSeconds": zod.number().int(),
+  "bannerDurationSeconds": zod.number().nullable(),
   "clipCount": zod.number().int(),
   "status": zod.enum(['queued', 'processing', 'completed', 'failed']),
   "progress": zod.number().int().min(getVideoSplitJobResponseProgressMin).max(getVideoSplitJobResponseProgressMax),
